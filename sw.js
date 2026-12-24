@@ -1,5 +1,5 @@
 // Permite abrir la app sin señal. Los datos los maneja Firestore con su propia caché.
-const CACHE = "inspecciones-v9";
+const CACHE = "inspecciones-v10";
 const BASE = ["./", "index.html", "estilos.css", "firebase-config.js", "datos-base.js", "almacen.js", "informe-pdf.js", "app.js", "jspdf.umd.min.js", "fuente-72-regular.woff2", "fuente-72-bold.woff2", "manifest.json", "icono-192.png", "icono-512.png"];
 const SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
 const FIJOS = ["app", "auth", "firestore"].map(m => `${SDK}firebase-${m}.js`);

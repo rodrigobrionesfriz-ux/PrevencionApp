@@ -26,6 +26,7 @@ main{padding:20px 16px calc(100px + env(safe-area-inset-bottom));max-width:860px
 .tope>div{max-width:828px;margin:auto}
 .tope .fila{min-height:44px}
 .tope h1{font-size:22px;flex:1;overflow-wrap:anywhere}
+.logo{display:block;height:56px;width:auto;max-width:min(240px,70vw);object-fit:contain;object-position:left center;background:light-dark(transparent,#fff);border-radius:6px}
 .volver{border:0;background:none;color:var(--link);width:44px;height:44px;margin-left:-12px;display:grid;place-items:center;flex:none}
 .volver svg,nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .demo{background:light-dark(#e1f4ff,#00144a);padding:8px 16px;font-size:14px;text-align:center}

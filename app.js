@@ -143,7 +143,7 @@ function pintar(arriba, fuerza) {
   const [titulo, cuerpo, antes] = VISTAS[r.v](r);
   const act = raiz ? r.v : (S.pila.slice().reverse().find(x => PESTANAS.some(p => p[0] === x.v)) || {}).v;
   app.innerHTML = `${alm.modo === "demo" ? '<div class="demo">Demostración: los datos quedan solo en este equipo</div>' : ""}
-    <header class="tope"><div class="fila">${raiz ? "" : `<button class="volver" data-a="atras" aria-label="Volver">${ico("volver")}</button>`}<h1>${e(titulo)}</h1></div></header>
+    <header class="tope"><div class="fila">${raiz ? "" : `<button class="volver" data-a="atras" aria-label="Volver">${ico("volver")}</button>`}<h1>${r.v === "inicio" && S.empresa.logo ? `<img class="logo" src="${e(S.empresa.logo)}" alt="${e(titulo)}">` : e(titulo)}</h1></div></header>
     ${antes || ""}<main>${cuerpo}</main>
     <nav aria-label="Principal">${PESTANAS.map(([v, t]) => `<button data-a="pestana" data-id="${v}" ${v === act ? 'aria-current="page"' : ""}>${ico(v)}<span>${t}</span></button>`).join("")}</nav>`;
   if (arriba) scrollTo(0, 0);
