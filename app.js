@@ -59,6 +59,7 @@ const S = {
   areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [],
   pila: [{ v: "inicio" }], filtro: { h: "abierto", area: "", q: "", dias: 90 },
   permisos: PERMISOS_BASE, alertas: {}, rolP: "prevencionista", ck: null,
+  confirmado: {}, baseCargada: false,
   insp: null, marcarFaltas: false, sucio: false,
 };
 // El administrador siempre puede todo; usuarios, permisos y empresa son solo suyos
@@ -191,7 +192,7 @@ const VISTAS = {
     const urg = ab.slice().sort((a, b) => a.plazo.localeCompare(b.plazo)).slice(0, 6);
     const sinDatos = !S.areas.length || !S.checklists.length;
     return [S.empresa.nombre || "Inspecciones Packing", `
-      ${sinDatos ? vacio("Faltan las áreas y checklists para empezar a inspeccionar.", puede("checklists") && puede("areas") ? '<button class="btn p" data-a="cargarBase">Cargar áreas y checklists base</button>' : "") : ""}
+      ${sinDatos ? vacio(S.confirmado.areas && S.confirmado.checklists ? "Faltan las áreas y checklists para empezar a inspeccionar." : "Cargando áreas y checklists…", baseVacia() && puede("checklists") && puede("areas") ? '<button class="btn p" data-a="cargarBase">Cargar áreas y checklists base</button>' : "") : ""}
       ${borr.length ? `<section class="pila"><h2>Continuar inspección</h2><div class="lista">${borr.map(filaInsp).join("")}</div></section>` : ""}
       <div class="cifras"><button data-a="filtroIr" data-id="corregido"><b>${ver.length}</b><span>correcciones por verificar</span></button>
         <button data-a="pestana" data-id="inspecciones"><b>${mes.length}</b><span>inspecciones en 30 días</span></button>
@@ -825,9 +826,17 @@ function escuchar() {
     alm.oirDoc("config", "alertas", d => { S.alertas = d || {}; }));
   const orden = (a, b) => (a.orden ?? 0) - (b.orden ?? 0);
   for (const col of ["areas", "checklists", "users", "inspecciones", "hallazgos"])
-    bajas.push(alm.oir(col, l => { S[col] = col === "areas" || col === "checklists" ? l.sort(orden) : l; if (!["llenar", "firmar", "nueva", "empresa", "checklist"].includes(ruta().v)) pintar(); }));
+    bajas.push(alm.oir(col, (l, deCache) => { if (!deCache) S.confirmado[col] = true; S[col] = col === "areas" || col === "checklists" ? l.sort(orden) : l; if (!["llenar", "firmar", "nueva", "empresa", "checklist"].includes(ruta().v)) pintar(); cargarBaseSiFalta(); }));
 }
-function dejarDeEscuchar() { bajas.forEach(f => f?.()); bajas = []; oyendo = false; Object.assign(S, { areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [] }); }
+// Primer ingreso de un administrador: deja los checklists y áreas iniciales para todos los usuarios.
+// Solo si el servidor confirmó que ambos están vacíos, para no pisar cambios ya hechos.
+const baseVacia = () => S.confirmado.areas && S.confirmado.checklists && !S.areas.length && !S.checklists.length;
+function cargarBaseSiFalta() {
+  if (alm.modo !== "firebase" || S.yo?.rol !== "admin" || S.baseCargada || !baseVacia()) return;
+  S.baseCargada = true;
+  ACCIONES.cargarBase();
+}
+function dejarDeEscuchar() { bajas.forEach(f => f?.()); bajas = []; oyendo = false; Object.assign(S, { confirmado: {}, baseCargada: false, areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [] }); }
 
 (async () => {
   try { history.pushState({ app: 1 }, ""); } catch { /* vista previa sin historial */ }

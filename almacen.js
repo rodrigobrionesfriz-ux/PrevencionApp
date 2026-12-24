@@ -54,7 +54,9 @@ async function almacenFirebase(cfg, alError) {
     oir(col, cb) {
       let q = F.collection(db, col);
       if (col === "inspecciones") q = F.query(q, F.orderBy("fecha", "desc"), F.limit(1000));
-      return F.onSnapshot(q, s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), alError);
+      // En áreas y checklists se avisa también cuando el servidor confirma lo que había en caché
+      const op = { includeMetadataChanges: col === "areas" || col === "checklists" };
+      return F.onSnapshot(q, op, s => cb(s.docs.map(d => ({ ...d.data(), id: d.id })), s.metadata.fromCache), alError);
     },
     // Sin señal la promesa queda pendiente hasta reconectar: por eso no se espera.
     guardar(ops) {
@@ -103,7 +105,7 @@ async function almacenDemo() {
     oir(col, cb) {
       const o = { col, cb };
       oyentes.push(o);
-      cb(lista(col));
+      cb(lista(col), false);
       return () => oyentes.splice(oyentes.indexOf(o), 1);
     },
     guardar(ops) {
@@ -118,7 +120,7 @@ async function almacenDemo() {
         tienda?.put(v, k);
       }
       const cols = new Set(ops.map(o => o.col));
-      oyentes.filter(o => cols.has(o.col)).forEach(o => o.cb(lista(o.col)));
+      oyentes.filter(o => cols.has(o.col)).forEach(o => o.cb(lista(o.col), false));
     },
     foto: async id => mem.get("fotos/" + id)?.data || null,
     vaciar() {

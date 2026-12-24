@@ -15,7 +15,7 @@ App web de inspecciones de prevención de riesgos. HTML + JS + Firebase, sin com
    - `email` (string): tu correo
    - `rol` (string): `admin`
    - `activo` (boolean): `true`
-8. Dentro de la app toca **Cargar áreas y checklists base** y luego crea a los demás usuarios en Más > Usuarios.
+8. Al entrar el primer administrador, la app carga sola las áreas y checklists iniciales, compartidos por todos. Luego crea a los demás usuarios en Más > Usuarios.
 
 En el teléfono, abre la dirección en Chrome y elige "Agregar a pantalla principal".
 
