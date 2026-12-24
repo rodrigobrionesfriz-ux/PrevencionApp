@@ -45,7 +45,7 @@ El envío siempre lo hace una persona. Los destinatarios habituales se guardan e
 
 ## Packings y líneas
 
-La planta tiene packing de cerezas (1 línea) y de manzanas (4 líneas). Cada área pertenece a un packing o es común a ambos; se cambia en Más > Áreas de la planta. La lista de packings está en `PACKINGS`, en `datos-base.js`.
+La planta tiene packing de cerezas (1 línea) y de manzanas (4 líneas). Cada área pertenece a un packing o es común a ambos; se cambia en Más > Áreas de la planta. Los checklists también: hay uno de línea para cerezas y otro para manzanas, y al usarlos solo se ofrecen las áreas de ese packing. La lista de packings está en `PACKINGS`, en `datos-base.js`.
 
 ## Riesgo
 

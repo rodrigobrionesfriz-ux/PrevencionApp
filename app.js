@@ -59,7 +59,7 @@ const S = {
   areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [],
   pila: [{ v: "inicio" }], filtro: { h: "abierto", area: "", q: "", dias: 90 },
   permisos: PERMISOS_BASE, alertas: {}, rolP: "prevencionista", ck: null,
-  confirmado: {}, baseCargada: false, separado: false,
+  confirmado: {}, baseCargada: false, separado: false, separadoCk: false,
   insp: null, marcarFaltas: false, sucio: false,
 };
 // El administrador siempre puede todo; usuarios, permisos y empresa son solo suyos
@@ -214,7 +214,7 @@ const VISTAS = {
   },
 
   nueva() {
-    return ["Elige el checklist", `<div class="elegir">${activos(S.checklists).map(c => `<button data-a="elegirChecklist" data-id="${e(c.id)}">${e(c.nombre)}<span class="suave">${c.items.length} puntos</span></button>`).join("")}</div>${puede("checklists") ? '<button class="btn ancho" data-a="ir" data-id="checklists">Editar checklists</button>' : ""}`];
+    return ["Elige el checklist", `${porPacking(activos(S.checklists), "Para toda la planta", l => `<div class="elegir">${l.map(c => `<button data-a="elegirChecklist" data-id="${e(c.id)}">${e(c.nombre)}<span class="suave">${c.items.length} puntos</span></button>`).join("")}</div>`)}${puede("checklists") ? '<button class="btn ancho" data-a="ir" data-id="checklists">Editar checklists</button>' : ""}`];
   },
 
   llenar() {
@@ -311,12 +311,13 @@ const VISTAS = {
       ${alm.modo === "demo" ? '<button class="btn rojo ancho" data-a="vaciarDemo">Borrar datos de ejemplo</button>' : '<button class="btn ancho" data-a="salir">Cerrar sesión</button>'}`];
   },
 
-  checklists: () => ["Checklists", `<button class="btn p ancho" data-a="abrirChecklist">Agregar checklist</button><div class="lista">${S.checklists.map(c => `<button data-a="abrirChecklist" data-id="${e(c.id)}"><b>${e(c.nombre)}</b>${c.activo === false ? '<span class="et gris">Inactivo</span>' : "<span></span>"}<span class="suave">${c.items.length} puntos</span></button>`).join("")}</div>`],
-  areas: () => ["Áreas de la planta", `<button class="btn p ancho" data-a="editarArea">Agregar área</button>${[...PACKINGS, ""].map(p => { const l = S.areas.filter(a => (a.packing || "") === p); return l.length ? `<section class="pila"><h2>${p ? "Packing " + p.toLowerCase() : "Áreas comunes"}</h2><div class="lista">${l.map(c => `<button data-a="editarArea" data-id="${e(c.id)}"><b>${e(c.nombre)}</b>${c.activo === false ? '<span class="et gris">Inactiva</span>' : ""}</button>`).join("")}</div></section>` : ""; }).join("")}`],
+  checklists: () => ["Checklists", `<button class="btn p ancho" data-a="abrirChecklist">Agregar checklist</button>${porPacking(S.checklists, "Para toda la planta", l => `<div class="lista">${l.map(c => `<button data-a="abrirChecklist" data-id="${e(c.id)}"><b>${e(c.nombre)}</b>${c.activo === false ? '<span class="et gris">Inactivo</span>' : "<span></span>"}<span class="suave">${c.items.length} puntos</span></button>`).join("")}</div>`)}`],
+  areas: () => ["Áreas de la planta", `<button class="btn p ancho" data-a="editarArea">Agregar área</button>${porPacking(S.areas, "Áreas comunes", l => `<div class="lista">${l.map(c => `<button data-a="editarArea" data-id="${e(c.id)}"><b>${e(c.nombre)}</b>${c.activo === false ? '<span class="et gris">Inactiva</span>' : ""}</button>`).join("")}</div>`)}`],
   usuarios: () => ["Usuarios", `<button class="btn p ancho" data-a="editarUsuario">Agregar usuario</button>${S.users.length ? `<div class="lista">${S.users.map(u => `<button data-a="editarUsuario" data-id="${e(u.id)}"><b>${e(u.nombre)}</b><span class="et gris">${u.activo === false ? "Inactivo" : ROLES[u.rol]}</span><span class="suave">${e(u.email)}</span></button>`).join("")}</div>` : ""}`],
   checklist() {
     const c = S.ck, n = c.items.length;
     return [c.nuevo ? "Nuevo checklist" : "Editar checklist", `<label class="campo">Nombre<input id="ck-n" data-ck="nombre" value="${e(c.nombre)}"></label>
+      <label class="campo">Packing<select id="ck-p" data-ck="packing"><option value="">Toda la planta</option>${PACKINGS.map(p => `<option ${c.packing === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
       <label class="campo">Área sugerida<select id="ck-a" data-ck="area"><option value="">Ninguna</option>${activos(S.areas).map(a => `<option ${a.nombre === c.area ? "selected" : ""}>${e(a.nombre)}</option>`).join("")}</select></label>
       <label class="fila"><input type="checkbox" data-ck="activo" ${c.activo ? "checked" : ""} style="width:26px;height:26px"> Disponible para inspeccionar</label>
       <h2>Puntos a revisar</h2>
@@ -340,9 +341,12 @@ const VISTAS = {
     <label class="campo">WhatsApp<small>Número de una persona, con 9 dígitos</small><input id="em-w" name="telefono" type="tel" value="${e(S.alertas.telefono)}"></label><button class="btn p">Guardar</button></form>`],
 };
 
+// Lista separada por packing, con su título
+const porPacking = (l, comun, html) => [...PACKINGS, ""].map(p => { const x = l.filter(a => (a.packing || "") === p); return x.length ? `<section class="pila"><h2>${p ? "Packing " + p.toLowerCase() : comun}</h2>${html(x)}</section>` : ""; }).join("");
 const selArea = (id, v) => `<label class="campo">Área<select id="${id}"><option value="">Todas</option>${PACKINGS.map(p => `<option value="p:${p}" ${v === "p:" + p ? "selected" : ""}>Todo packing ${p.toLowerCase()}</option>`).join("")}${grupoAreas(S.areas, v)}</select></label>`;
 const grupoAreas = (l, v) => [...PACKINGS, ""].map(p => { const x = l.filter(a => (a.packing || "") === p); return x.length ? `<optgroup label="${p || "Áreas comunes"}">${x.map(a => `<option value="${e(a.id)}" ${a.id === v ? "selected" : ""}>${e(a.nombre)}</option>`).join("")}</optgroup>` : ""; }).join("");
-const opArea = v => grupoAreas(activos(S.areas), v);
+// Un checklist de una especie solo ofrece áreas de ese packing
+const opArea = (v, packing) => { const l = activos(S.areas), x = l.filter(a => packing && a.packing === packing); return grupoAreas(x.length ? x : l, v); };
 const personas = () => `<datalist id="personas">${[...new Set([...activos(S.users).map(u => u.nombre), ...S.hallazgos.map(h => h.responsable)].filter(Boolean))].map(n => `<option value="${e(n)}">`).join("")}</datalist>`;
 
 function itemHtml(i, it, k) {
@@ -493,7 +497,7 @@ const ACCIONES = {
 
   elegirChecklist(d) {
     const c = por(S.checklists, d.id), a = S.areas.find(x => x.nombre === c.area);
-    abrirHoja(`<form data-f="empezar"><h2>${e(c.nombre)}</h2><label class="campo">Área a inspeccionar<select id="em-area" name="areaId" required><option value="">Elige un área</option>${opArea(a?.id)}</select></label><button class="btn a">Empezar</button><button type="button" class="btn" data-a="cerrarHoja">Cancelar</button></form>`, { c });
+    abrirHoja(`<form data-f="empezar"><h2>${e(c.nombre)}</h2><label class="campo">Área a inspeccionar<select id="em-area" name="areaId" required><option value="">Elige un área</option>${opArea(a?.id, c.packing)}</select></label><button class="btn a">Empezar</button><button type="button" class="btn" data-a="cerrarHoja">Cancelar</button></form>`, { c });
   },
   responder(d) {
     const i = S.insp, r = i.respuestas[d.id] || {};
@@ -578,7 +582,7 @@ const ACCIONES = {
 
   abrirChecklist(d) {
     const c = por(S.checklists, d.id);
-    S.ck = c ? { activo: true, ...structuredClone(c) } : { id: nuevoId(), nuevo: true, nombre: "", area: "", activo: true, orden: S.checklists.length, items: [{ id: nuevoId().slice(0, 8), t: "" }] };
+    S.ck = c ? { activo: true, ...structuredClone(c) } : { id: nuevoId(), nuevo: true, nombre: "", area: "", packing: "", activo: true, orden: S.checklists.length, items: [{ id: nuevoId().slice(0, 8), t: "" }] };
     ir("checklist");
   },
   ckAgregar() {
@@ -588,11 +592,11 @@ const ACCIONES = {
   ckMover(d) { const l = S.ck.items, k = +d.k, j = k + +d.v; [l[k], l[j]] = [l[j], l[k]]; S.ck.sucio = true; pintar(false, true); },
   ckQuitar(d) { S.ck.items.splice(+d.k, 1); S.ck.sucio = true; pintar(false, true); },
   ckGuardar() {
-    const { id, nombre, area, activo, orden } = S.ck, items = S.ck.items.map(x => ({ id: x.id, t: x.t.trim() })).filter(x => x.t);
+    const { id, nombre, area, packing, activo, orden } = S.ck, items = S.ck.items.map(x => ({ id: x.id, t: x.t.trim() })).filter(x => x.t);
     if (!nombre.trim()) return aviso("Falta el nombre del checklist.");
     if (!items.length) return aviso("Agrega al menos un punto.");
     S.ck.sucio = false;
-    alm.guardar([{ col: "checklists", id, data: { nombre: nombre.trim(), area: area || "", activo, orden: orden ?? 0, items } }]);
+    alm.guardar([{ col: "checklists", id, data: { nombre: nombre.trim(), area: area || "", packing: packing || "", activo, orden: orden ?? 0, items } }]);
     atras(); aviso("Checklist guardado.");
   },
   ckDuplicar() {
@@ -619,7 +623,7 @@ const ACCIONES = {
   },
   cargarBase() {
     alm.guardar([...AREAS_BASE.map(({ id, nombre, packing }, k) => ({ col: "areas", id, data: { nombre, packing, orden: k, activo: true } })),
-      ...CHECKLISTS_BASE.map((c, k) => ({ col: "checklists", id: c.id, data: { nombre: c.nombre, area: c.area, orden: k, activo: true, items: c.items.map((t, n) => ({ id: "p" + (n + 1), t })) } }))]);
+      ...CHECKLISTS_BASE.map((c, k) => ({ col: "checklists", id: c.id, data: { nombre: c.nombre, area: c.area, packing: c.packing || "", orden: k, activo: true, items: c.items.map((t, n) => ({ id: "p" + (n + 1), t })) } }))]);
     aviso("Áreas y checklists cargados. Puedes ajustarlos en Más.");
   },
   rolDemo(d) { S.yo.rol = d.id; pintar(); aviso("Ahora ves la app como " + ROLES[d.id].toLowerCase() + "."); },
@@ -812,8 +816,8 @@ function ejemplos() {
     ["goteras", 6, { 0: [4, 4, "Gotera cae sobre tablero eléctrico de la línea", "Cortar energía, cubrir tablero y sellar cubierta", "Jefe de mantención", -5], 4: [2, 2, "Canaleta tapada con hojas en sector norte", "Limpiar canaletas", "Encargado de patio", 9] }],
     ["presizer", 12, { 1: [2, 4, "Falta tapa de cadena en costado derecho", "Fabricar e instalar protección", "Jefe de mantención", -9, "corregido"] }],
     ["caminos", 20, { 0: [2, 2, "Hoyo en acceso a romana", "Rellenar y compactar", "Encargado de patio", -8, "cerrado"], 2: [2, 2, "Cruce peatonal sin demarcación visible", "Repintar cruce", "Encargado de patio", 4] }],
-    ["lineas", 2, { 4: [2, 2, "Agua y fruta en el piso junto a la calibradora", "Limpiar y reparar fuga de canal", "Jefe de línea", 6] }, "Línea 2 de manzanas"],
-    ["lineas", 9, {}, "Línea de cerezas"],
+    ["linea-manzanas", 2, { 11: [2, 2, "Agua y fruta en el piso junto a la calibradora", "Limpiar y reparar fuga de canal", "Jefe de línea", 6] }, "Línea 2 de manzanas"],
+    ["linea-cerezas", 9, {}, "Línea de cerezas"],
     ["bodegas", 27, { 3: [1, 2, "Pasillo con pallets vacíos", "Retirar pallets", "Encargado de bodega", -14, "cerrado"] }]];
   const ops = [];
   for (const [ck, hace, malos, sector] of defs) {
@@ -845,6 +849,7 @@ function escuchar() {
 const baseVacia = () => S.confirmado.areas && S.confirmado.checklists && !S.areas.length && !S.checklists.length;
 function cargarBaseSiFalta() {
   separarPackings();
+  separarChecklists();
   if (alm.modo !== "firebase" || S.yo?.rol !== "admin" || S.baseCargada || !baseVacia()) return;
   S.baseCargada = true;
   ACCIONES.cargarBase();
@@ -858,7 +863,21 @@ function separarPackings() {
   AREAS_BASE.forEach(({ id, nombre, packing }, orden) => { if (id.startsWith("linea-") && !por(S.areas, id)) ops.push({ col: "areas", id, data: { nombre, packing, orden, activo: true } }); });
   alm.guardar(ops);
 }
-function dejarDeEscuchar() { bajas.forEach(f => f?.()); bajas = []; oyendo = false; Object.assign(S, { confirmado: {}, baseCargada: false, separado: false, areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [] }); }
+// Lo mismo con los checklists: agrega uno de línea por especie y deja el presizer en manzanas.
+// "Líneas de proceso" se desactiva solo si nadie le cambió los puntos.
+function separarChecklists() {
+  if (S.yo?.rol !== "admin" || S.separadoCk || !S.confirmado.areas || !S.confirmado.checklists || !S.checklists.length || S.checklists.some(c => c.packing !== undefined)) return;
+  S.separadoCk = true;
+  const ops = S.checklists.map(c => {
+    const k = CHECKLISTS_BASE.findIndex(x => x.id === c.id && x.nombre === c.nombre), deFabrica = c.id === "lineas" && c.items.length === 9 && c.items[0].t.startsWith("Paradas de emergencia") && c.items[8].t.startsWith("Limpieza y desatasco");
+    return { col: "checklists", id: c.id, parcial: { packing: CHECKLISTS_BASE[k]?.packing || "", ...(k >= 0 ? { orden: k } : {}), ...(deFabrica ? { activo: false } : {}) } };
+  });
+  CHECKLISTS_BASE.forEach((c, orden) => { if (c.id.startsWith("linea-") && !por(S.checklists, c.id)) ops.push({ col: "checklists", id: c.id, data: { nombre: c.nombre, area: c.area, packing: c.packing, orden, activo: true, items: c.items.map((t, n) => ({ id: "p" + (n + 1), t })) } }); });
+  const pz = por(S.areas, "area-03");
+  if (pz?.nombre === "Presizer" && !pz.packing) ops.push({ col: "areas", id: pz.id, parcial: { packing: "Manzanas" } });
+  alm.guardar(ops);
+}
+function dejarDeEscuchar() { bajas.forEach(f => f?.()); bajas = []; oyendo = false; Object.assign(S, { confirmado: {}, baseCargada: false, separado: false, separadoCk: false, areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [] }); }
 
 (async () => {
   try { history.pushState({ app: 1 }, ""); } catch { /* vista previa sin historial */ }
