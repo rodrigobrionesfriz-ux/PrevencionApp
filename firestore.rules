@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function yo() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function activo() { return request.auth != null && yo().activo == true; }
+    function admin() { return activo() && yo().rol == 'admin'; }
+
+    // Permisos por rol: los define el administrador en Más > Permisos por tipo de usuario.
+    // Mientras no los cambie, valen estos (deben coincidir con PERMISOS_BASE de app.js).
+    function rutaPermisos() { return /databases/$(database)/documents/config/permisos; }
+    function permisosBase() {
+      return {
+        'prevencionista': ['inspeccionar', 'reportar', 'corregir', 'verificar', 'enviar', 'exportar', 'checklists', 'areas'],
+        'supervisor': ['inspeccionar', 'reportar', 'corregir', 'enviar'],
+        'gerente': ['enviar', 'exportar']
+      };
+    }
+    function permisos() { return exists(rutaPermisos()) ? get(rutaPermisos()).data : permisosBase(); }
+    function puede(p) { return activo() && (yo().rol == 'admin' || p in permisos()[yo().rol]); }
+    function mio(campo) { return request.resource.data[campo] == request.auth.uid; }
+
+    // Nombre y logo se muestran antes de iniciar sesión. El resto exige sesión activa.
+    match /config/{id} {
+      allow read: if id == 'empresa' || activo();
+      allow write: if admin();
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || activo());
+      allow write: if admin();
+    }
+
+    match /areas/{id} {
+      allow read: if activo();
+      allow write: if puede('areas');
+    }
+
+    match /checklists/{id} {
+      allow read: if activo();
+      allow write: if puede('checklists');
+    }
+
+    // Una inspección cerrada no se modifica
+    match /inspecciones/{id} {
+      allow read: if activo();
+      allow create: if puede('inspeccionar') && mio('inspectorUid');
+      allow update: if puede('inspeccionar')
+        && resource.data.estado == 'borrador'
+        && resource.data.inspectorUid == request.auth.uid
+        && mio('inspectorUid');
+      allow delete: if puede('eliminar')
+        || (activo() && resource.data.estado == 'borrador' && resource.data.inspectorUid == request.auth.uid);
+    }
+
+    match /hallazgos/{id} {
+      allow read: if activo();
+      allow create: if (puede('reportar') || puede('inspeccionar'))
+        && mio('creadoPorUid') && request.resource.data.estado == 'abierto';
+      // Con "verificar" se edita, cierra o rechaza. Con "corregir" solo se informa la corrección.
+      allow update: if puede('verificar')
+        || (puede('corregir')
+            && resource.data.estado == 'abierto'
+            && request.resource.data.estado == 'corregido'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['estado', 'correccion', 'historial']));
+      allow delete: if puede('eliminar');
+    }
+
+    // Fotos y firmas, comprimidas y guardadas como texto
+    match /fotos/{id} {
+      allow read: if activo();
+      allow create: if (puede('inspeccionar') || puede('reportar') || puede('corregir') || puede('verificar'))
+        && mio('uid') && request.resource.data.data.size() < 700000;
+      allow delete: if puede('verificar') || puede('eliminar')
+        || (activo() && resource.data.uid == request.auth.uid);
+    }
+  }
+}

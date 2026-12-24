@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<title>Inspecciones Packing</title>
+<meta name="claude:search" content="App para registrar inspecciones de prevención de riesgos en una planta de packing. Se elige un checklist, se marca cumple o no cumple, y cada hallazgo queda con foto, nivel de riesgo, responsable y plazo. Incluye informe PDF para enviar, editor de checklists, permisos por rol e indicadores. Interfaz de teléfono con colores SAP Fiori.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<div id="app"><p class="cargando">Cargando inspecciones…</p></div>
+<dialog id="hoja" aria-label="Formulario"></dialog>
+<dialog id="pregunta" aria-label="Confirmación"></dialog>
+<div id="aviso" role="status" aria-live="polite"></div>
+<script src="firebase-config.js"></script>
+<script src="datos-base.js"></script>
+<script src="almacen.js"></script>
+<script src="informe-pdf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
