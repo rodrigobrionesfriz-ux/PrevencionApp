@@ -4,14 +4,33 @@
 // Nombre inicial. Se cambia dentro de la app, en Más > Empresa y logo.
 const EMPRESA_BASE = { nombre: "Frutícola Angol SpA", planta: "Packing" };
 
+// Packings de la planta. Un área sin packing es común a ambos.
+const PACKINGS = ["Cerezas", "Manzanas"];
+
 const AREAS_BASE = [
-  "Patio de recepción", "Hidrocooler", "Presizer", "Líneas de proceso", "Embalaje y paletizado",
-  "Cámaras de frío", "Andén de despacho", "Bodega de materiales", "Bodega de productos químicos",
-  "Sala de máquinas", "Techumbres", "Calles y caminos", "Pozos", "Baños, casilleros y casino", "Oficinas",
+  { id: "area-01", nombre: "Patio de recepción", packing: "" },
+  { id: "area-02", nombre: "Hidrocooler", packing: "Cerezas" },
+  { id: "linea-cerezas", nombre: "Línea de cerezas", packing: "Cerezas" },
+  { id: "linea-manzanas-1", nombre: "Línea 1 de manzanas", packing: "Manzanas" },
+  { id: "linea-manzanas-2", nombre: "Línea 2 de manzanas", packing: "Manzanas" },
+  { id: "linea-manzanas-3", nombre: "Línea 3 de manzanas", packing: "Manzanas" },
+  { id: "linea-manzanas-4", nombre: "Línea 4 de manzanas", packing: "Manzanas" },
+  { id: "area-03", nombre: "Presizer", packing: "" },
+  { id: "area-05", nombre: "Embalaje y paletizado", packing: "" },
+  { id: "area-06", nombre: "Cámaras de frío", packing: "" },
+  { id: "area-07", nombre: "Andén de despacho", packing: "" },
+  { id: "area-08", nombre: "Bodega de materiales", packing: "" },
+  { id: "area-09", nombre: "Bodega de productos químicos", packing: "" },
+  { id: "area-10", nombre: "Sala de máquinas", packing: "" },
+  { id: "area-11", nombre: "Techumbres", packing: "" },
+  { id: "area-12", nombre: "Calles y caminos", packing: "" },
+  { id: "area-13", nombre: "Pozos", packing: "" },
+  { id: "area-14", nombre: "Baños, casilleros y casino", packing: "" },
+  { id: "area-15", nombre: "Oficinas", packing: "" },
 ];
 
 const CHECKLISTS_BASE = [
-  { id: "general", nombre: "Condiciones generales de planta", area: "Líneas de proceso", items: [
+  { id: "general", nombre: "Condiciones generales de planta", area: "", items: [
     "Pisos limpios, secos y sin desniveles que provoquen caídas",
     "Pasillos de tránsito demarcados y despejados",
     "Vías de evacuación y salidas de emergencia libres y abiertas",
@@ -55,7 +74,7 @@ const CHECKLISTS_BASE = [
     "Sin olor ni señales de fuga de refrigerante",
     "Personal con ropa térmica y tiempos de exposición controlados",
   ] },
-  { id: "lineas", nombre: "Líneas de proceso", area: "Líneas de proceso", items: [
+  { id: "lineas", nombre: "Líneas de proceso", area: "", items: [
     "Paradas de emergencia visibles, accesibles y operativas",
     "Cintas y rodillos con protecciones instaladas",
     "Puntos de atrapamiento señalizados",
@@ -123,7 +142,7 @@ const CHECKLISTS_BASE = [
     "Ventilación e iluminación adecuadas",
     "Extintores accesibles y sin obstrucción",
   ] },
-  { id: "emergencias", nombre: "Extintores y emergencias", area: "Líneas de proceso", items: [
+  { id: "emergencias", nombre: "Extintores y emergencias", area: "", items: [
     "Extintores en su lugar, señalizados y accesibles",
     "Extintores con carga y mantención vigentes",
     "Sello, manómetro y manguera en buen estado",
@@ -135,7 +154,7 @@ const CHECKLISTS_BASE = [
     "Plano de evacuación y números de emergencia publicados",
     "Ducha y lavaojos operativos donde hay químicos",
   ] },
-  { id: "epp", nombre: "EPP y conducta de trabajadores", area: "Líneas de proceso", items: [
+  { id: "epp", nombre: "EPP y conducta de trabajadores", area: "", items: [
     "Zapatos de seguridad o calzado antideslizante en uso",
     "Protección auditiva en uso donde corresponde",
     "Guantes adecuados a la tarea",

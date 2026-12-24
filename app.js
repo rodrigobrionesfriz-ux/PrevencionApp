@@ -59,7 +59,7 @@ const S = {
   areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [],
   pila: [{ v: "inicio" }], filtro: { h: "abierto", area: "", q: "", dias: 90 },
   permisos: PERMISOS_BASE, alertas: {}, rolP: "prevencionista", ck: null,
-  confirmado: {}, baseCargada: false,
+  confirmado: {}, baseCargada: false, separado: false,
   insp: null, marcarFaltas: false, sucio: false,
 };
 // El administrador siempre puede todo; usuarios, permisos y empresa son solo suyos
@@ -67,6 +67,9 @@ const puede = p => !!S.yo && (S.yo.rol === "admin" || (S.permisos[S.yo.rol] || [
 const ruta = () => S.pila[S.pila.length - 1];
 const activos = l => l.filter(x => x.activo !== false);
 const por = (l, id) => l.find(x => x.id === id);
+const packingDe = id => por(S.areas, id)?.packing || "";
+// El filtro puede ser un área o un packing completo ("p:Cerezas")
+const pasaArea = (x, f) => !f || (f.startsWith("p:") ? packingDe(x.areaId) === f.slice(2) : x.areaId === f);
 const vencido = h => h.estado === "abierto" && h.plazo < iso();
 const quien = () => ({ uid: S.yo.uid, nombre: S.yo.nombre });
 const evento = (t, nota) => ({ fecha: ahora(), por: S.yo.nombre, t, nota: nota || "", dispositivo: idDispositivo });
@@ -204,7 +207,7 @@ const VISTAS = {
   },
 
   inspecciones() {
-    const f = S.filtro, l = S.inspecciones.filter(i => !f.area || i.areaId === f.area).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const f = S.filtro, l = S.inspecciones.filter(i => pasaArea(i, f.area)).sort((a, b) => b.fecha.localeCompare(a.fecha));
     return ["Inspecciones", `${puede("inspeccionar") ? '<button class="flota" data-a="nueva" aria-label="Nueva inspección" title="Nueva inspección"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ""}
       ${selArea("fi-area", f.area)}
       ${l.length ? `<div class="lista">${l.slice(0, 150).map(filaInsp).join("")}</div>` : vacio("Aún no hay inspecciones con este filtro.")}`];
@@ -247,7 +250,7 @@ const VISTAS = {
     const f = S.filtro, q = f.q.toLowerCase();
     const ops = [["abierto", "Abiertos"], ["vencido", "Vencidos"], ["corregido", "Por verificar"], ["cerrado", "Cerrados"], ["", "Todos"]];
     const pasa = (h, k) => !k || (k === "vencido" ? vencido(h) : h.estado === k);
-    const base = S.hallazgos.filter(h => (!f.area || h.areaId === f.area) && (!q || [h.descripcion, h.responsable, h.folio, h.areaNombre].join(" ").toLowerCase().includes(q)));
+    const base = S.hallazgos.filter(h => pasaArea(h, f.area) && (!q || [h.descripcion, h.responsable, h.folio, h.areaNombre].join(" ").toLowerCase().includes(q)));
     const l = base.filter(h => pasa(h, f.h)).sort((a, b) => f.h === "cerrado" ? b.fecha.localeCompare(a.fecha) : a.plazo.localeCompare(b.plazo));
     return ["Hallazgos", `${puede("reportar") ? '<button class="btn a ancho" data-a="nuevoHallazgo">Reportar hallazgo</button>' : ""}
       <div class="filtros" role="group" aria-label="Estado">${ops.map(([k, t]) => `<button data-a="filtro" data-id="${k}" aria-pressed="${f.h === k}">${t} ${base.filter(h => pasa(h, k)).length}</button>`).join("")}</div>
@@ -275,17 +278,23 @@ const VISTAS = {
 
   indicadores() {
     const d = S.filtro.dias, desde = d ? masDias(-d) : "0";
-    const ins = S.inspecciones.filter(i => i.estado === "cerrada" && i.fecha >= desde), hs = S.hallazgos.filter(h => h.fecha >= desde);
+    const ins = S.inspecciones.filter(i => i.estado === "cerrada" && i.fecha >= desde && pasaArea(i, S.filtro.area)), hs = S.hallazgos.filter(h => h.fecha >= desde && pasaArea(h, S.filtro.area));
     const cerr = hs.filter(h => h.estado === "cerrado" && h.correccion), aTiempo = cerr.filter(h => h.correccion.fecha.slice(0, 10) <= h.plazo).length;
     const prom = cerr.length ? Math.round(cerr.reduce((s, h) => s + diasEntre(h.fecha, h.correccion.fecha), 0) / cerr.length) : null;
     const grupo = (l, k) => { const m = {}; l.forEach(x => (m[x[k]] ||= []).push(x)); return Object.entries(m); };
     const barras = (f, max, fin) => f.length ? `<div class="barras">${f.map(([t, v, cl]) => `<div><span>${e(t)}</span><b>${v}${fin || ""}</b><div class="riel"><i class="${cl || ""}" style="width:${max ? 100 * v / max : 0}%"></i></div></div>`).join("")}</div>` : '<p class="suave">Sin datos en este período.</p>';
-    const cump = grupo(ins, "checklistNombre").map(([t, l]) => { let c = 0, n = 0; l.forEach(i => { const x = cuenta(i); c += x.c; n += x.c + x.nc; }); return [t, n ? Math.round(100 * c / n) : 100]; }).sort((a, b) => a[1] - b[1]);
+    const pct = l => { let c = 0, n = 0; l.forEach(i => { const x = cuenta(i); c += x.c; n += x.c + x.nc; }); return n ? Math.round(100 * c / n) : 100; };
+    const cump = grupo(ins, "checklistNombre").map(([t, l]) => [t, pct(l)]).sort((a, b) => a[1] - b[1]);
+    const cumpArea = grupo(ins, "areaNombre").map(([t, l]) => [t, pct(l)]).sort((a, b) => a[1] - b[1]);
+    const pack = [...PACKINGS, ""].map(p => { const l = ins.filter(i => packingDe(i.areaId) === p), a = hs.filter(h => packingDe(h.areaId) === p && h.estado === "abierto").length; return { p: p || "Áreas comunes", n: l.length, v: l.length ? pct(l) + "%" : "–", a }; });
     const areas = grupo(hs, "areaNombre").map(([t, l]) => [t, l.length]).sort((a, b) => b[1] - a[1]);
     const nivs = Object.entries(NIVELES).map(([n, x]) => [x.t, hs.filter(h => h.nivel === n).length, n]);
     const rep = grupo(hs.filter(h => h.item), "item").map(([t, l]) => [t, l.length]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 5);
     return ["Indicadores", `<div class="filtros" role="group" aria-label="Período">${[[30, "30 días"], [90, "90 días"], [365, "1 año"], [0, "Todo"]].map(([n, t]) => `<button data-a="dias" data-id="${n}" aria-pressed="${d === n}">${t}</button>`).join("")}</div>
+      ${selArea("fi-area", S.filtro.area)}
       <div class="cifras"><div><b>${ins.length}</b><span>inspecciones cerradas</span></div><div><b>${cerr.length ? Math.round(100 * aTiempo / cerr.length) + "%" : "–"}</b><span>corregidos en plazo</span></div><div><b>${prom ?? "–"}</b><span>días promedio en corregir</span></div></div>
+      ${S.filtro.area ? "" : `<section class="pila"><h2>Comparación por packing</h2><div class="lista">${pack.map(x => `<div><b>${x.p}</b><b>${x.v}</b><span class="suave">${plural(x.n, "inspección", "inspecciones")} · ${plural(x.a, "hallazgo abierto", "hallazgos abiertos")}</span></div>`).join("")}</div></section>`}
+      <section class="pila"><h2>Cumplimiento por área, de menor a mayor</h2>${barras(cumpArea, 100, "%")}</section>
       <section class="pila"><h2>Cumplimiento por checklist, de menor a mayor</h2>${barras(cump, 100, "%")}</section>
       <section class="pila"><h2>Hallazgos por área</h2>${barras(areas, areas[0]?.[1])}</section>
       <section class="pila"><h2>Hallazgos por nivel de riesgo</h2>${barras(nivs, Math.max(...nivs.map(x => x[1])))}</section>
@@ -303,7 +312,7 @@ const VISTAS = {
   },
 
   checklists: () => ["Checklists", `<button class="btn p ancho" data-a="abrirChecklist">Agregar checklist</button><div class="lista">${S.checklists.map(c => `<button data-a="abrirChecklist" data-id="${e(c.id)}"><b>${e(c.nombre)}</b>${c.activo === false ? '<span class="et gris">Inactivo</span>' : "<span></span>"}<span class="suave">${c.items.length} puntos</span></button>`).join("")}</div>`],
-  areas: () => ["Áreas de la planta", `<button class="btn p ancho" data-a="editarArea">Agregar área</button><div class="lista">${S.areas.map(c => `<button data-a="editarArea" data-id="${e(c.id)}"><b>${e(c.nombre)}</b>${c.activo === false ? '<span class="et gris">Inactiva</span>' : ""}</button>`).join("")}</div>`],
+  areas: () => ["Áreas de la planta", `<button class="btn p ancho" data-a="editarArea">Agregar área</button>${[...PACKINGS, ""].map(p => { const l = S.areas.filter(a => (a.packing || "") === p); return l.length ? `<section class="pila"><h2>${p ? "Packing " + p.toLowerCase() : "Áreas comunes"}</h2><div class="lista">${l.map(c => `<button data-a="editarArea" data-id="${e(c.id)}"><b>${e(c.nombre)}</b>${c.activo === false ? '<span class="et gris">Inactiva</span>' : ""}</button>`).join("")}</div></section>` : ""; }).join("")}`],
   usuarios: () => ["Usuarios", `<button class="btn p ancho" data-a="editarUsuario">Agregar usuario</button>${S.users.length ? `<div class="lista">${S.users.map(u => `<button data-a="editarUsuario" data-id="${e(u.id)}"><b>${e(u.nombre)}</b><span class="et gris">${u.activo === false ? "Inactivo" : ROLES[u.rol]}</span><span class="suave">${e(u.email)}</span></button>`).join("")}</div>` : ""}`],
   checklist() {
     const c = S.ck, n = c.items.length;
@@ -331,8 +340,9 @@ const VISTAS = {
     <label class="campo">WhatsApp<small>Número de una persona, con 9 dígitos</small><input id="em-w" name="telefono" type="tel" value="${e(S.alertas.telefono)}"></label><button class="btn p">Guardar</button></form>`],
 };
 
-const selArea = (id, v) => `<label class="campo">Área<select id="${id}"><option value="">Todas</option>${S.areas.map(a => `<option value="${e(a.id)}" ${a.id === v ? "selected" : ""}>${e(a.nombre)}</option>`).join("")}</select></label>`;
-const opArea = v => activos(S.areas).map(a => `<option value="${e(a.id)}" ${a.id === v ? "selected" : ""}>${e(a.nombre)}</option>`).join("");
+const selArea = (id, v) => `<label class="campo">Área<select id="${id}"><option value="">Todas</option>${PACKINGS.map(p => `<option value="p:${p}" ${v === "p:" + p ? "selected" : ""}>Todo packing ${p.toLowerCase()}</option>`).join("")}${grupoAreas(S.areas, v)}</select></label>`;
+const grupoAreas = (l, v) => [...PACKINGS, ""].map(p => { const x = l.filter(a => (a.packing || "") === p); return x.length ? `<optgroup label="${p || "Áreas comunes"}">${x.map(a => `<option value="${e(a.id)}" ${a.id === v ? "selected" : ""}>${e(a.nombre)}</option>`).join("")}</optgroup>` : ""; }).join("");
+const opArea = v => grupoAreas(activos(S.areas), v);
 const personas = () => `<datalist id="personas">${[...new Set([...activos(S.users).map(u => u.nombre), ...S.hallazgos.map(h => h.responsable)].filter(Boolean))].map(n => `<option value="${e(n)}">`).join("")}</datalist>`;
 
 function itemHtml(i, it, k) {
@@ -448,10 +458,10 @@ function csv(tipo) {
   const q = v => { let s = String(v ?? ""); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const desde = S.filtro.dias ? masDias(-S.filtro.dias) : "0";
   const filas = tipo === "hallazgos"
-    ? [["Folio", "Fecha", "Área", "Punto", "Descripción", "Nivel", "Medida", "Responsable", "Plazo", "Estado", "Vencido", "Corregido el", "Corregido por", "Reportó"],
-      ...S.hallazgos.filter(h => h.fecha >= desde).map(h => [h.folio, diaHora(h.fecha), h.areaNombre, h.item, h.descripcion, NIVELES[h.nivel].t, h.medida, h.responsable, dia(h.plazo), ESTADOS[h.estado], vencido(h) ? "Sí" : "No", diaHora(h.correccion?.fecha), h.correccion?.por, h.creadoPorNombre])]
-    : [["Folio", "Fecha", "Checklist", "Área", "Inspector", "Cumple", "No cumple", "No aplica", "Cumplimiento %"],
-      ...S.inspecciones.filter(i => i.estado === "cerrada" && i.fecha >= desde).map(i => { const c = cuenta(i); return [i.folio, diaHora(i.fecha), i.checklistNombre, i.areaNombre, i.inspectorNombre, c.c, c.nc, c.na, c.pct]; })];
+    ? [["Folio", "Fecha", "Packing", "Área", "Punto", "Descripción", "Nivel", "Medida", "Responsable", "Plazo", "Estado", "Vencido", "Corregido el", "Corregido por", "Reportó"],
+      ...S.hallazgos.filter(h => h.fecha >= desde && pasaArea(h, S.filtro.area)).map(h => [h.folio, diaHora(h.fecha), packingDe(h.areaId) || "Común", h.areaNombre, h.item, h.descripcion, NIVELES[h.nivel].t, h.medida, h.responsable, dia(h.plazo), ESTADOS[h.estado], vencido(h) ? "Sí" : "No", diaHora(h.correccion?.fecha), h.correccion?.por, h.creadoPorNombre])]
+    : [["Folio", "Fecha", "Checklist", "Packing", "Área", "Inspector", "Cumple", "No cumple", "No aplica", "Cumplimiento %"],
+      ...S.inspecciones.filter(i => i.estado === "cerrada" && i.fecha >= desde && pasaArea(i, S.filtro.area)).map(i => { const c = cuenta(i); return [i.folio, diaHora(i.fecha), i.checklistNombre, packingDe(i.areaId) || "Común", i.areaNombre, i.inspectorNombre, c.c, c.nc, c.na, c.pct]; })];
   if (filas.length < 2) return aviso("No hay datos para exportar en este período.");
   bajarArchivo(new Blob(["\ufeff" + filas.map(f => f.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), `${tipo}-${iso()}.csv`);
 }
@@ -598,7 +608,7 @@ const ACCIONES = {
   },
   rolPermisos(d) { S.rolP = d.id; pintar(false, true); },
   async permisosBase() { if (await preguntar("¿Volver a los permisos iniciales de todos los roles?", "Restablecer")) guardarPermisos(PERMISOS_BASE); },
-  editarArea(d) { const a = por(S.areas, d.id); abrirHoja(`<form data-f="area"><h2>${a ? "Editar" : "Nueva"} área</h2><label class="campo">Nombre<input id="ar-n" name="nombre" value="${e(a?.nombre)}" required></label>${chkActivo(a)}${botones()}</form>`, { id: a?.id, a }); },
+  editarArea(d) { const a = por(S.areas, d.id); abrirHoja(`<form data-f="area"><h2>${a ? "Editar" : "Nueva"} área</h2><label class="campo">Nombre<input id="ar-n" name="nombre" value="${e(a?.nombre)}" required></label><label class="campo">Packing<select id="ar-p" name="packing"><option value="">Común a ambos</option>${PACKINGS.map(p => `<option ${a?.packing === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>${chkActivo(a)}${botones()}</form>`, { id: a?.id, a }); },
   editarUsuario(d) {
     const u = por(S.users, d.id);
     if (!u && alm.modo === "demo") return aviso("Los usuarios se crean con Firebase conectado. Aquí puedes cambiar de rol en Más.");
@@ -608,7 +618,7 @@ const ACCIONES = {
       <label class="campo">Rol<select id="us-r" name="rol">${Object.entries(ROLES).map(([k, t]) => `<option value="${k}" ${k === (u?.rol || "supervisor") ? "selected" : ""}>${t}</option>`).join("")}</select></label>${chkActivo(u)}${botones()}</form>`, { id: u?.id, u });
   },
   cargarBase() {
-    alm.guardar([...AREAS_BASE.map((nombre, k) => ({ col: "areas", id: "area-" + dos(k + 1), data: { nombre, orden: k, activo: true } })),
+    alm.guardar([...AREAS_BASE.map(({ id, nombre, packing }, k) => ({ col: "areas", id, data: { nombre, packing, orden: k, activo: true } })),
       ...CHECKLISTS_BASE.map((c, k) => ({ col: "checklists", id: c.id, data: { nombre: c.nombre, area: c.area, orden: k, activo: true, items: c.items.map((t, n) => ({ id: "p" + (n + 1), t })) } }))]);
     aviso("Áreas y checklists cargados. Puedes ajustarlos en Más.");
   },
@@ -668,7 +678,7 @@ const FORMULARIOS = {
     alm.guardar([{ col: "hallazgos", id: hAct().id, parcial: { estado: "abierto" }, evento: evento("Corrección rechazada", d.nota.trim()) }]);
     S.sucio = true; cerrarHoja(); aviso("Devuelto al responsable.");
   },
-  area(d) { alm.guardar([{ col: "areas", id: hoja.id || nuevoId(), data: { nombre: d.nombre.trim(), orden: hoja.a?.orden ?? S.areas.length, activo: hoja.a ? !!d.activo : true } }]); S.sucio = true; cerrarHoja(); },
+  area(d) { alm.guardar([{ col: "areas", id: hoja.id || nuevoId(), data: { nombre: d.nombre.trim(), packing: d.packing, orden: hoja.a?.orden ?? S.areas.length, activo: hoja.a ? !!d.activo : true } }]); S.sucio = true; cerrarHoja(); },
   async usuario(d, f) {
     const u = hoja.u, b = f.querySelector(".btn.p");
     if (u) {
@@ -797,20 +807,22 @@ document.addEventListener("input", ev => {
 /* ---------- Ejemplos de la demostración ---------- */
 function ejemplos() {
   ACCIONES.cargarBase();
-  const area = n => ({ areaId: "area-" + dos(AREAS_BASE.indexOf(n) + 1), areaNombre: n });
+  const area = n => ({ areaId: AREAS_BASE.find(a => a.nombre === n).id, areaNombre: n });
   const defs = [["camaras", 3, { 2: [2, 4, "Alarma de persona encerrada no suena en cámara 2", "Reparar pulsador y probar con mantención", "Jefe de mantención", 0] }],
     ["goteras", 6, { 0: [4, 4, "Gotera cae sobre tablero eléctrico de la línea", "Cortar energía, cubrir tablero y sellar cubierta", "Jefe de mantención", -5], 4: [2, 2, "Canaleta tapada con hojas en sector norte", "Limpiar canaletas", "Encargado de patio", 9] }],
     ["presizer", 12, { 1: [2, 4, "Falta tapa de cadena en costado derecho", "Fabricar e instalar protección", "Jefe de mantención", -9, "corregido"] }],
     ["caminos", 20, { 0: [2, 2, "Hoyo en acceso a romana", "Rellenar y compactar", "Encargado de patio", -8, "cerrado"], 2: [2, 2, "Cruce peatonal sin demarcación visible", "Repintar cruce", "Encargado de patio", 4] }],
+    ["lineas", 2, { 4: [2, 2, "Agua y fruta en el piso junto a la calibradora", "Limpiar y reparar fuga de canal", "Jefe de línea", 6] }, "Línea 2 de manzanas"],
+    ["lineas", 9, {}, "Línea de cerezas"],
     ["bodegas", 27, { 3: [1, 2, "Pasillo con pallets vacíos", "Retirar pallets", "Encargado de bodega", -14, "cerrado"] }]];
   const ops = [];
-  for (const [ck, hace, malos] of defs) {
-    const c = CHECKLISTS_BASE.find(x => x.id === ck), f = masDias(-hace) + "T10:15", id = "ej-" + ck;
+  for (const [ck, hace, malos, sector] of defs) {
+    const c = CHECKLISTS_BASE.find(x => x.id === ck), f = masDias(-hace) + "T10:15", id = "ej-" + ck + (sector ? hace : "");
     const items = c.items.map((t, n) => ({ id: "p" + (n + 1), t }));
-    ops.push({ col: "inspecciones", id, data: { folio: `I-${f.slice(2, 10).replace(/-/g, "")}-EJ`, estado: "cerrada", fecha: f, cerradaEl: masDias(-hace) + "T10:50", checklistId: ck, checklistNombre: c.nombre, items, respuestas: Object.fromEntries(items.map((it, n) => [it.id, { r: malos[n] ? "NC" : "C" }])), ...area(c.area), inspectorUid: "ej", inspectorNombre: "Prevencionista (ejemplo)", observaciones: "", receptor: "" } });
+    ops.push({ col: "inspecciones", id, data: { folio: `I-${f.slice(2, 10).replace(/-/g, "")}-EJ`, estado: "cerrada", fecha: f, cerradaEl: masDias(-hace) + "T10:50", checklistId: ck, checklistNombre: c.nombre, items, respuestas: Object.fromEntries(items.map((it, n) => [it.id, { r: malos[n] ? "NC" : "C" }])), ...area(sector || c.area), inspectorUid: "ej", inspectorNombre: "Prevencionista (ejemplo)", observaciones: "", receptor: "" } });
     for (const [n, [prob, cons, descripcion, medida, responsable, plazo, estado = "abierto"]] of Object.entries(malos)) {
       const cf = masDias(-hace + 4) + "T16:00", corr = estado !== "abierto" ? { nota: "Trabajo realizado y zona despejada", fecha: cf, por: responsable, fotos: [] } : undefined;
-      ops.push({ col: "hallazgos", id: `${id}-${n}`, data: { folio: `H-${f.slice(2, 10).replace(/-/g, "")}-E${n}`, fecha: f, estado, prob, cons, nivel: nivelDe(prob, cons), descripcion, medida, responsable, plazo: masDias(plazo), fotos: [], correccion: corr, inspeccionId: id, item: c.items[n], ...area(c.area), creadoPorUid: "ej", creadoPorNombre: "Prevencionista (ejemplo)",
+      ops.push({ col: "hallazgos", id: `${id}-${n}`, data: { folio: `H-${f.slice(2, 10).replace(/-/g, "")}-E${n}`, fecha: f, estado, prob, cons, nivel: nivelDe(prob, cons), descripcion, medida, responsable, plazo: masDias(plazo), fotos: [], correccion: corr, inspeccionId: id, item: c.items[n], ...area(sector || c.area), creadoPorUid: "ej", creadoPorNombre: "Prevencionista (ejemplo)",
         historial: [{ fecha: f, por: "Prevencionista (ejemplo)", t: "Hallazgo reportado" }, ...(corr ? [{ fecha: cf, por: responsable, t: "Corrección informada", nota: corr.nota }] : []), ...(estado === "cerrado" ? [{ fecha: masDias(-hace + 5) + "T09:00", por: "Prevencionista (ejemplo)", t: "Verificado y cerrado" }] : [])] } });
     }
   }
@@ -832,11 +844,21 @@ function escuchar() {
 // Solo si el servidor confirmó que ambos están vacíos, para no pisar cambios ya hechos.
 const baseVacia = () => S.confirmado.areas && S.confirmado.checklists && !S.areas.length && !S.checklists.length;
 function cargarBaseSiFalta() {
+  separarPackings();
   if (alm.modo !== "firebase" || S.yo?.rol !== "admin" || S.baseCargada || !baseVacia()) return;
   S.baseCargada = true;
   ACCIONES.cargarBase();
 }
-function dejarDeEscuchar() { bajas.forEach(f => f?.()); bajas = []; oyendo = false; Object.assign(S, { confirmado: {}, baseCargada: false, areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [] }); }
+// Plantas cargadas antes de separar cerezas y manzanas: agrega las líneas y clasifica las áreas una vez.
+// No borra nada: "Líneas de proceso" queda inactiva y conserva su historial.
+function separarPackings() {
+  if (S.yo?.rol !== "admin" || S.separado || !S.confirmado.areas || !S.areas.length || S.areas.some(a => a.packing !== undefined)) return;
+  S.separado = true;
+  const ops = S.areas.map(a => { const b = AREAS_BASE.find(x => x.id === a.id && x.nombre === a.nombre); return { col: "areas", id: a.id, parcial: { packing: b?.packing || "", ...(b ? { orden: AREAS_BASE.indexOf(b) } : {}), ...(a.id === "area-04" && a.nombre === "Líneas de proceso" ? { activo: false } : {}) } }; });
+  AREAS_BASE.forEach(({ id, nombre, packing }, orden) => { if (id.startsWith("linea-") && !por(S.areas, id)) ops.push({ col: "areas", id, data: { nombre, packing, orden, activo: true } }); });
+  alm.guardar(ops);
+}
+function dejarDeEscuchar() { bajas.forEach(f => f?.()); bajas = []; oyendo = false; Object.assign(S, { confirmado: {}, baseCargada: false, separado: false, areas: [], checklists: [], users: [], inspecciones: [], hallazgos: [] }); }
 
 (async () => {
   try { history.pushState({ app: 1 }, ""); } catch { /* vista previa sin historial */ }

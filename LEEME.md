@@ -43,6 +43,10 @@ Cada inspección cerrada tiene el botón **Generar PDF y enviar**, que también 
 
 El envío siempre lo hace una persona. Los destinatarios habituales se guardan en Más > Empresa, logo y alertas.
 
+## Packings y líneas
+
+La planta tiene packing de cerezas (1 línea) y de manzanas (4 líneas). Cada área pertenece a un packing o es común a ambos; se cambia en Más > Áreas de la planta. La lista de packings está en `PACKINGS`, en `datos-base.js`.
+
 ## Riesgo
 
 Nivel = probabilidad (1, 2, 4) x consecuencia (1, 2, 4).
